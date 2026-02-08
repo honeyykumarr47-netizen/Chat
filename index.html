@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>CloudChat | Global Pro</title>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore-compat.js"></script>
+    
+    <style>
+        :root { 
+            --wa-bg: #0b141a; --wa-panel: #202c33; --wa-sent: #005c4b; 
+            --wa-rcvd: #202c33; --wa-text: #e9edef; --primary: #00a884;
+        }
+
+        /* Essential Reset for Mobile */
+        * { box-sizing: border-box; font-family: -apple-system, Segoe UI, sans-serif; }
+        html, body { 
+            background: var(--wa-bg); color: var(--wa-text); margin: 0; 
+            height: 100%; width: 100%; display: flex; flex-direction: column; 
+            overflow: hidden; position: fixed; 
+        }
+
+        /* --- HEADER --- */
+        header { 
+            background: var(--wa-panel); padding: 10px 16px; height: 60px;
+            display: flex; align-items: center; justify-content: space-between;
+            flex-shrink: 0; z-index: 100; box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+        }
+        .user-info { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+        .avatar { width: 38px; height: 38px; background: #666; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; }
+        
+        .menu-trigger { 
+            background: #2a3942; padding: 6px 12px; border-radius: 20px; 
+            cursor: pointer; display: flex; align-items: center; gap: 8px; 
+        }
+
+        /* --- CHAT AREA --- */
+        #chat-flow { 
+            flex: 1; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 6px;
+            background-image: url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png');
+            background-blend-mode: overlay; background-color: var(--wa-bg);
+        }
+        .bubble { 
+            max-width: 85%; padding: 8px 12px; border-radius: 8px; font-size: 0.95rem; 
+            box-shadow: 0 1px 1px rgba(0,0,0,0.2); word-wrap: break-word; line-height: 1.4;
+        }
+        .sent { align-self: flex-end; background: var(--wa-sent); border-top-right-radius: 2px; }
+        .rcvd { align-self: flex-start; background: var(--wa-rcvd); border-top-left-radius: 2px; }
+        .u-label { font-size: 0.75rem; font-weight: bold; color: #ffbc38; display: block; margin-bottom: 2px; }
+
+        /* --- FIXED FOOTER & TYPE BAR --- */
+        footer {
+            background: var(--wa-panel); padding: 10px; 
+            display: flex; flex-direction: column; flex-shrink: 0; z-index: 100;
+            padding-bottom: calc(10px + env(safe-area-inset-bottom));
+            border-top: 1px solid rgba(255,255,255,0.05);
+        }
+        #typers { font-size: 0.75rem; color: var(--primary); height: 18px; padding-left: 12px; font-style: italic; }
+        .input-row { display: flex; align-items: center; gap: 10px; }
+        .pill { flex: 1; background: #2a3942; border-radius: 25px; padding: 0 15px; }
+        input { width: 100%; background: transparent; border: none; color: white; padding: 12px 0; font-size: 16px; outline: none; }
+        .send-btn { background: var(--primary); border: none; width: 46px; height: 46px; border-radius: 50%; color: white; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; cursor: pointer; flex-shrink: 0; }
+
+        /* --- SCROLLABLE SIDEBAR --- */
+        .sidebar { 
+            position: fixed; top: 0; right: -100%; width: 280px; height: 100%; 
+            background: var(--wa-panel); z-index: 2000; transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex; flex-direction: column; box-shadow: -5px 0 15px rgba(0,0,0,0.5);
+        }
+        .sidebar.active { right: 0; }
+        .side-header { padding: 20px; border-bottom: 1px solid #2a3942; flex-shrink: 0; }
+        #user-list { flex: 1; overflow-y: auto; padding: 10px 20px; }
+        .u-row { padding: 12px 0; border-bottom: 1px solid #2a3942; display: flex; align-items: center; gap: 10px; font-size: 0.95rem; }
+        .dot { width: 8px; height: 8px; background: #2ecc71; border-radius: 50%; }
+        .overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 1500; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="user-info" onclick="changeName()">
+        <div class="avatar" id="avatar">?</div>
+        <div>
+            <div id="u-display" style="font-weight: bold;">Global Chat</div>
+            <div style="font-size: 0.7rem; color: #8696a0;">Tap to rename</div>
+        </div>
+    </div>
+    <div class="menu-trigger" onclick="toggleMenu()">
+        <span id="count-pill" style="color:var(--primary); font-weight:bold">0</span>
+        <span style="color: #8696a0;">☰</span>
+    </div>
+</header>
+
+<main id="chat-flow"></main>
+
+<footer>
+    <div id="typers"></div>
+    <div class="input-row">
+        <div class="pill">
+            <input type="text" id="msgInput" placeholder="Message" autocomplete="off">
+        </div>
+        <button class="send-btn" onclick="sendMessage()">➤</button>
+    </div>
+</footer>
+
+<div class="overlay" id="overlay" onclick="toggleMenu()"></div>
+<aside class="sidebar" id="sidebar">
+    <div class="side-header">
+        <h3 style="margin:0; color:var(--primary)">Members</h3>
+        <small id="side-total" style="color:#8696a0">0 online</small>
+    </div>
+    <div id="user-list"></div>
+</aside>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyAOyTP2C92AocWXhGRBsczLZ9glFR_m7ao",
+        authDomain: "project01-988c2.firebaseapp.com",
+        projectId: "project01-988c2",
+        storageBucket: "project01-988c2.firebasestorage.app",
+        messagingSenderId: "34616495540",
+        appId: "1:34616495540:web:b72dfb001900c539b876e1"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+    let username = localStorage.getItem('cs_name') || "Guest" + Math.floor(Math.random()*999);
+
+    function init() {
+        document.getElementById('u-display').innerText = username;
+        document.getElementById('avatar').innerText = username.charAt(0).toUpperCase();
+        
+        loadMessages();
+        syncPresence();
+        
+        // Listeners
+        document.getElementById('msgInput').addEventListener('keypress', e => { if(e.key === 'Enter') sendMessage(); });
+        
+        let tTimer;
+        document.getElementById('msgInput').addEventListener('input', () => {
+            db.collection("presence").doc(username).update({ typing: true });
+            clearTimeout(tTimer);
+            tTimer = setTimeout(() => db.collection("presence").doc(username).update({ typing: false }), 2000);
+        });
+
+        // Typing UI
+        db.collection("presence").onSnapshot(s => {
+            let active = [];
+            s.forEach(d => { if(d.id !== username && d.data().typing) active.push(d.id); });
+            document.getElementById('typers').innerText = active.length ? active.join(', ') + " is typing..." : "";
+        });
+    }
+
+    async function sendMessage() {
+        const inp = document.getElementById('msgInput');
+        if(!inp.value.trim()) return;
+        await db.collection("global_chat").add({
+            u: username, m: inp.value, t: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        inp.value = '';
+        db.collection("presence").doc(username).update({ typing: false });
+    }
+
+    function loadMessages() {
+        db.collection("global_chat").orderBy("t", "asc").limitToLast(60).onSnapshot(s => {
+            const f = document.getElementById('chat-flow');
+            f.innerHTML = '';
+            s.forEach(doc => {
+                const d = doc.data();
+                const isOwn = d.u === username;
+                f.innerHTML += `
+                    <div class="bubble ${isOwn ? 'sent' : 'rcvd'}">
+                        ${!isOwn ? `<span class="u-label">${d.u}</span>` : ''}
+                        ${d.m}
+                    </div>`;
+            });
+            f.scrollTop = f.scrollHeight;
+        });
+    }
+
+    function syncPresence() {
+        db.collection("presence").doc(username).set({ typing: false, online: true });
+        db.collection("presence").onSnapshot(s => {
+            const list = document.getElementById('user-list');
+            const p = document.getElementById('count-pill');
+            const st = document.getElementById('side-total');
+            list.innerHTML = ''; let count = 0;
+            s.forEach(d => { 
+                count++; 
+                list.innerHTML += `<div class="u-row"><div class="dot"></div> ${d.id} ${d.id === username ? '(You)' : ''}</div>`; 
+            });
+            p.innerText = count;
+            st.innerText = count + " online now";
+        });
+    }
+
+    function toggleMenu() {
+        document.getElementById('sidebar').classList.toggle('active');
+        const over = document.getElementById('overlay');
+        over.style.display = over.style.display === 'block' ? 'none' : 'block';
+    }
+
+    function changeName() {
+        const n = prompt("Change username:", username);
+        if(n && n.trim()) {
+            db.collection("presence").doc(username).delete();
+            username = n.trim();
+            localStorage.setItem('cs_name', username);
+            location.reload();
+        }
+    }
+
+    init();
+</script>
+</body>
+</html>
